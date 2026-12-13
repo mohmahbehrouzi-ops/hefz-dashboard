@@ -14,6 +14,7 @@
       --muted: #94a3b8;
       --border: #334155;
       --danger: #ef4444;
+      --warn: #d97706;
     }
     * { box-sizing: border-box; font-family: Tahoma, Vazirmatn, sans-serif; }
     body {
@@ -103,6 +104,7 @@
     button.action:hover { background: var(--accent-hover); }
     button.stop { background: var(--danger); }
     button.secondary { background: #334155; }
+    button.warn { background: var(--warn); }
     .status-box {
       background: #0f172a;
       border: 1px solid var(--border);
@@ -138,6 +140,12 @@
       color: var(--muted);
       margin-top: 8px;
     }
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 10px;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body>
@@ -145,8 +153,8 @@
     <h1>📖 داشبورد هوشمند حفظ قرآن و نهج‌البلاغه</h1>
 
     <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('quran')">قرآن کریم (پخش آنلاین)</button>
-      <button class="tab-btn" onclick="switchTab('nahj')">نهج‌البلاغه (فایل صوتی و متن)</button>
+      <button id="tab-quran" class="tab-btn active" onclick="switchTab('quran')">قرآن کریم</button>
+      <button id="tab-nahj" class="tab-btn" onclick="switchTab('nahj')">نهج‌البلاغه (فایل صوتی و متن)</button>
     </div>
 
     <!-- بخش قرآن -->
@@ -154,22 +162,23 @@
       <div class="grid">
         <div>
           <label>انتخاب سوره:</label>
-          <select id="surahSelect"></select>
+          <select id="surahSelect" onchange="syncAyahLimits()"></select>
         </div>
         <div>
           <label>از آیه:</label>
-          <input type="number" id="startAyah" value="23" min="1" />
+          <input type="number" id="startAyah" value="23" min="1" onchange="syncAyahLimits()" />
         </div>
         <div>
           <label>تا آیه:</label>
-          <input type="number" id="endAyah" value="23" min="1" />
+          <input type="number" id="endAyah" value="25" min="1" onchange="syncAyahLimits()" />
         </div>
         <div>
-          <label>قاری:</label>
+          <label>قاری و کیفیت:</label>
           <select id="reciterSelect">
-            <option value="Alafasy_128kbps">مشاري العفاسی</option>
-            <option value="Minshawy_Murattal_128kbps">محمد صدیق منشاوی</option>
-            <option value="Husary_128kbps">محمود خلیل الحصری</option>
+            <option value="ar.alafasy">العفاسی (سبک و سریع)</option>
+            <option value="ar.minshawi">منشاوی (سبک و سریع)</option>
+            <option value="ar.husary">الحصری (سبک و سریع)</option>
+            <option value="Alafasy_64kbps">العفاسی ۶۴kbps (منبع جایگزین)</option>
           </select>
         </div>
         <div>
@@ -184,14 +193,17 @@
 
       <div class="controls">
         <button class="action" onclick="startQuranLoop()">▶ شروع پخش و تکرار</button>
+        <button class="action warn" onclick="restartCurrentAyah()">🔄 تکرار همین آیه</button>
+        <button class="action secondary" onclick="skipToNextAyah()">⏭ آیه بعدی</button>
         <button class="action stop" onclick="stopAll()">⏹ توقف</button>
-        <button class="action secondary" onclick="toggleBlur('quranText')">👁 محو/نمایش متن (آزمون)</button>
+        <button class="action secondary" onclick="toggleBlur('quranText')">👁 محو/نمایش متن</button>
       </div>
 
       <div class="status-box">
         <div class="badge" id="quranStatus">آماده پخش</div>
-        <div class="ayah-display" id="quranText">سوره و آیه را انتخاب کرده و دکمه شروع را بزنید.</div>
+        <div class="ayah-display" id="quranText">سوره و بازه آیات را انتخاب کرده و دکمه شروع را بزنید.</div>
         <div class="translation" id="quranTranslation"></div>
+        <div class="hint">هر آیه بعد از اولین بار در حافظه موقت مرورگر ذخیره می‌شود تا در تکرارها کمتر به اینترنت وابسته باشد.</div>
       </div>
     </div>
 
@@ -228,42 +240,90 @@
     </div>
   </div>
 
-  <audio id="player"></audio>
+  <audio id="player" preload="auto"></audio>
 
   <script>
     const surahs = [
-      "الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة","يونس",
-      "هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه",
-      "الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم",
-      "لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر",
-      "فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق",
-      "الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة",
-      "الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج",
-      "نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس",
-      "التكوير","الانفطار","المطففين","الانشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد",
-      "الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات",
-      "القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر",
-      "المسد","الإخلاص","الفلق","الناس"
+      ["الفاتحة", 7], ["البقرة", 286], ["آل عمران", 200], ["النساء", 176], ["المائدة", 120],
+      ["الأنعام", 165], ["الأعراف", 206], ["الأنفال", 75], ["التوبة", 129], ["يونس", 109],
+      ["هود", 123], ["يوسف", 111], ["الرعد", 43], ["إبراهيم", 52], ["الحجر", 99],
+      ["النحل", 128], ["الإسراء", 111], ["الكهف", 110], ["مريم", 98], ["طه", 135],
+      ["الأنبياء", 112], ["الحج", 78], ["المؤمنون", 118], ["النور", 64], ["الفرقان", 77],
+      ["الشعراء", 227], ["النمل", 93], ["القصص", 88], ["العنكبوت", 69], ["الروم", 60],
+      ["لقمان", 34], ["السجدة", 30], ["الأحزاب", 73], ["سبأ", 54], ["فاطر", 45],
+      ["يس", 83], ["الصافات", 182], ["ص", 88], ["الزمر", 75], ["غافر", 85],
+      ["فصلت", 54], ["الشورى", 53], ["الزخرف", 89], ["الدخان", 59], ["الجاثية", 37],
+      ["الأحقاف", 35], ["محمد", 38], ["الفتح", 29], ["الحجرات", 18], ["ق", 45],
+      ["الذاريات", 60], ["الطور", 49], ["النجم", 62], ["القمر", 55], ["الرحمن", 78],
+      ["الواقعة", 96], ["الحديد", 29], ["المجادلة", 22], ["الحشر", 24], ["الممتحنة", 13],
+      ["الصف", 14], ["الجمعة", 11], ["المنافقون", 11], ["التغابن", 18], ["الطلاق", 12],
+      ["التحريم", 12], ["الملك", 30], ["القلم", 52], ["الحاقة", 52], ["المعارج", 44],
+      ["نوح", 28], ["الجن", 28], ["المزمل", 20], ["المدثر", 56], ["القيامة", 40],
+      ["الإنسان", 31], ["المرسلات", 50], ["النبأ", 40], ["النازعات", 46], ["عبس", 42],
+      ["التكوير", 29], ["الانفطار", 19], ["المطففين", 36], ["الانشقاق", 25], ["البروج", 22],
+      ["الطارق", 17], ["الأعلى", 19], ["الغاشية", 26], ["الفجر", 30], ["البلد", 20],
+      ["الشمس", 15], ["الليل", 21], ["الضحى", 11], ["الشرح", 8], ["التين", 8],
+      ["العلق", 19], ["القدر", 5], ["البينة", 8], ["الزلزلة", 8], ["العاديات", 11],
+      ["القارعة", 11], ["التكاثر", 8], ["العصر", 3], ["الهمزة", 9], ["الفيل", 5],
+      ["قريش", 4], ["الماعون", 7], ["الكوثر", 3], ["الكافرون", 6], ["النصر", 3],
+      ["المسد", 5], ["الإخلاص", 4], ["الفلق", 5], ["الناس", 6]
     ];
 
     const surahSelect = document.getElementById('surahSelect');
-    surahs.forEach((name, idx) => {
+    surahs.forEach(([name, count], idx) => {
       const opt = document.createElement('option');
       opt.value = idx + 1;
-      opt.textContent = `${idx + 1}. ${name}`;
-      if (idx + 1 === 2) opt.selected = true; // پیش‌فرض بقره
+      opt.dataset.ayahCount = count;
+      opt.textContent = `${idx + 1}. ${name} (${count} آیه)`;
+      if (idx + 1 === 2) opt.selected = true;
       surahSelect.appendChild(opt);
     });
 
+    function syncAyahLimits() {
+      const maxAyah = parseInt(surahSelect.options[surahSelect.selectedIndex].dataset.ayahCount, 10);
+      const startInput = document.getElementById('startAyah');
+      const endInput = document.getElementById('endAyah');
+
+      startInput.max = maxAyah;
+      endInput.max = maxAyah;
+
+      let startVal = parseInt(startInput.value, 10) || 1;
+      let endVal = parseInt(endInput.value, 10) || startVal;
+
+      if (startVal < 1) startVal = 1;
+      if (startVal > maxAyah) startVal = maxAyah;
+      if (endVal < startVal) endVal = startVal;
+      if (endVal > maxAyah) endVal = maxAyah;
+
+      startInput.value = startVal;
+      endInput.value = endVal;
+    }
+
     const player = document.getElementById('player');
+    const audioCache = new Map();
+    const textCache = new Map();
+
     let isRunning = false;
     let pauseTimer = null;
+    let retryTimer = null;
+    let retryCount = 0;
+
+    let quranState = {
+      surah: 2,
+      start: 23,
+      end: 25,
+      reciter: 'ar.alafasy',
+      maxRepeat: 10,
+      pauseSec: 3,
+      currentAyah: 23,
+      currentRep: 1
+    };
 
     function switchTab(tab) {
       stopAll();
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-      event.target.classList.add('active');
+      document.getElementById(`tab-${tab}`).classList.add('active');
       document.getElementById(tab).classList.add('active');
     }
 
@@ -274,8 +334,11 @@
     function stopAll() {
       isRunning = false;
       clearTimeout(pauseTimer);
+      clearTimeout(retryTimer);
       player.pause();
+      player.currentTime = 0;
       player.onended = null;
+      player.onerror = null;
       document.getElementById('quranStatus').textContent = 'متوقف شد';
       document.getElementById('nahjStatus').textContent = 'متوقف شد';
     }
@@ -285,64 +348,187 @@
     }
 
     async function loadAyahText(surah, ayah) {
+      const key = `${surah}:${ayah}`;
+      if (textCache.has(key)) {
+        const cached = textCache.get(key);
+        document.getElementById('quranText').textContent = cached.arabic;
+        document.getElementById('quranTranslation').textContent = cached.translation;
+        return;
+      }
+
       try {
         const res = await fetch(`https://api.alquran.cloud/v1/ayah/${surah}:${ayah}/editions/quran-uthmani,fa.makarem`);
         const data = await res.json();
         if (data.status === 'OK') {
-          document.getElementById('quranText').textContent = data.data[0].text;
-          document.getElementById('quranTranslation').textContent = data.data[1].text;
+          const item = {
+            arabic: data.data[0].text,
+            translation: data.data[1].text
+          };
+          textCache.set(key, item);
+          document.getElementById('quranText').textContent = item.arabic;
+          document.getElementById('quranTranslation').textContent = item.translation;
         }
       } catch (e) {
         document.getElementById('quranText').textContent = `سوره ${surah} - آیه ${ayah}`;
       }
     }
 
-    async function startQuranLoop() {
-      stopAll();
-      isRunning = true;
+    function getAudioUrls(reciter, surah, ayah) {
+      if (reciter === 'Alafasy_64kbps') {
+        return [
+          `https://everyayah.com/data/Alafasy_64kbps/${pad3(surah)}${pad3(ayah)}.mp3`,
+          `https://cdn.islamic.network/quran/audio/64/ar.alafasy/${getGlobalAyah(surah, ayah)}.mp3`
+        ];
+      }
+      const globalAyah = getGlobalAyah(surah, ayah);
+      const fallbackReciter = reciter.replace('ar.', '') + '_64kbps';
+      return [
+        `https://cdn.islamic.network/quran/audio/64/${reciter}/${globalAyah}.mp3`,
+        `https://everyayah.com/data/${fallbackReciter}/${pad3(surah)}${pad3(ayah)}.mp3`
+      ];
+    }
 
-      const surah = parseInt(document.getElementById('surahSelect').value);
-      const start = parseInt(document.getElementById('startAyah').value);
-      const end = parseInt(document.getElementById('endAyah').value);
-      const reciter = document.getElementById('reciterSelect').value;
-      const maxRepeat = parseInt(document.getElementById('repeatCount').value);
-      const pauseSec = parseInt(document.getElementById('pauseSeconds').value);
+    // محاسبه شماره سراسری آیه از ۱ تا ۶۲۳۶
+    function getGlobalAyah(surah, ayah) {
+      let total = 0;
+      for (let i = 0; i < surah - 1; i++) {
+        total += surahs[i][1];
+      }
+      return total + ayah;
+    }
 
-      let currentAyah = start;
-      let currentRep = 1;
-
-      async function playStep() {
-        if (!isRunning) return;
-        if (currentAyah > end) {
-          document.getElementById('quranStatus').textContent = '✅ تمرین این بخش به پایان رسید!';
-          isRunning = false;
-          return;
-        }
-
-        await loadAyahText(surah, currentAyah);
-        const url = `https://everyayah.com/data/${reciter}/${pad3(surah)}${pad3(currentAyah)}.mp3`;
-        document.getElementById('quranStatus').textContent = `در حال پخش آیه ${currentAyah} — تکرار ${currentRep} از ${maxRepeat}`;
-
-        player.src = url;
-        player.play().catch(() => {
-          document.getElementById('quranStatus').textContent = 'خطا در پخش صوت (اتصال اینترنت را بررسی کنید)';
-        });
-
-        player.onended = () => {
-          if (!isRunning) return;
-          if (currentRep < maxRepeat) {
-            currentRep++;
-            document.getElementById('quranStatus').textContent = `مکث (${pauseSec} ثانیه) برای تکرار شما...`;
-            pauseTimer = setTimeout(playStep, pauseSec * 1000);
-          } else {
-            currentAyah++;
-            currentRep = 1;
-            pauseTimer = setTimeout(playStep, pauseSec * 1000);
-          }
-        };
+    async function resolveCachedAudio(reciter, surah, ayah) {
+      const cacheKey = `${reciter}:${surah}:${ayah}`;
+      if (audioCache.has(cacheKey)) {
+        return audioCache.get(cacheKey);
       }
 
-      playStep();
+      const urls = getAudioUrls(reciter, surah, ayah);
+      for (const url of urls) {
+        try {
+          const resp = await fetch(url);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            audioCache.set(cacheKey, objectUrl);
+            return objectUrl;
+          }
+        } catch (err) {
+          // به آدرس جایگزین می‌رود
+        }
+      }
+      return urls[0];
+    }
+
+    function handleAudioError() {
+      if (!isRunning) return;
+      clearTimeout(retryTimer);
+      if (retryCount < 3) {
+        retryCount++;
+        document.getElementById('quranStatus').textContent =
+          `کندی شبکه — تلاش مجدد (${retryCount}/3)...`;
+        retryTimer = setTimeout(() => {
+          playQuranStep(false);
+        }, 1500);
+      } else {
+        document.getElementById('quranStatus').textContent =
+          'پخش ناموفق بود؛ وضعیت اینترنت/فیلترشکن را بررسی کرده و دوباره بزنید.';
+        isRunning = false;
+      }
+    }
+
+    async function playQuranStep(resetRetry = true) {
+      if (!isRunning) return;
+      if (resetRetry) retryCount = 0;
+
+      if (quranState.currentAyah > quranState.end) {
+        document.getElementById('quranStatus').textContent = '✅ پخش بازه آیات به پایان رسید!';
+        isRunning = false;
+        return;
+      }
+
+      loadAyahText(quranState.surah, quranState.currentAyah);
+      document.getElementById('quranStatus').textContent =
+        `آیه ${quranState.currentAyah} از ${quranState.end} — تکرار ${quranState.currentRep} از ${quranState.maxRepeat}`;
+
+      const srcUrl = await resolveCachedAudio(quranState.reciter, quranState.surah, quranState.currentAyah);
+      if (!isRunning) return;
+
+      player.onerror = handleAudioError;
+      player.onended = () => {
+        if (!isRunning) return;
+        retryCount = 0;
+        if (quranState.currentRep < quranState.maxRepeat) {
+          quranState.currentRep++;
+          document.getElementById('quranStatus').textContent = `مکث (${quranState.pauseSec} ثانیه) برای تکرار شما...`;
+          pauseTimer = setTimeout(() => playQuranStep(true), quranState.pauseSec * 1000);
+        } else {
+          quranState.currentAyah++;
+          quranState.currentRep = 1;
+          if (quranState.currentAyah <= quranState.end) {
+            document.getElementById('quranStatus').textContent = `مکث (${quranState.pauseSec} ثانیه) و حرکت به آیه ${quranState.currentAyah}...`;
+            pauseTimer = setTimeout(() => playQuranStep(true), quranState.pauseSec * 1000);
+          } else {
+            document.getElementById('quranStatus').textContent = '✅ پخش بازه آیات به پایان رسید!';
+            isRunning = false;
+          }
+        }
+      };
+
+      if (player.src !== srcUrl) {
+        player.src = srcUrl;
+        player.load();
+      }
+      player.currentTime = 0;
+
+      try {
+        await player.play();
+      } catch (e) {
+        handleAudioError();
+      }
+    }
+
+    async function startQuranLoop() {
+      stopAll();
+      syncAyahLimits();
+      isRunning = true;
+
+      quranState = {
+        surah: parseInt(document.getElementById('surahSelect').value, 10),
+        start: parseInt(document.getElementById('startAyah').value, 10),
+        end: parseInt(document.getElementById('endAyah').value, 10),
+        reciter: document.getElementById('reciterSelect').value,
+        maxRepeat: Math.max(1, parseInt(document.getElementById('repeatCount').value, 10) || 1),
+        pauseSec: Math.max(0, parseInt(document.getElementById('pauseSeconds').value, 10) || 0),
+        currentAyah: parseInt(document.getElementById('startAyah').value, 10),
+        currentRep: 1
+      };
+
+      await playQuranStep(true);
+    }
+
+    function restartCurrentAyah() {
+      clearTimeout(pauseTimer);
+      clearTimeout(retryTimer);
+      if (!isRunning) {
+        startQuranLoop();
+        return;
+      }
+      quranState.currentRep = 1;
+      playQuranStep(true);
+    }
+
+    function skipToNextAyah() {
+      clearTimeout(pauseTimer);
+      clearTimeout(retryTimer);
+      player.pause();
+      if (!isRunning) {
+        startQuranLoop();
+        return;
+      }
+      quranState.currentAyah++;
+      quranState.currentRep = 1;
+      playQuranStep(true);
     }
 
     function startNahjLoop() {
@@ -358,8 +544,8 @@
 
       isRunning = true;
       const fileURL = URL.createObjectURL(fileInput.files[0]);
-      const maxRepeat = parseInt(document.getElementById('nahjRepeat').value);
-      const pauseSec = parseInt(document.getElementById('nahjPause').value);
+      const maxRepeat = Math.max(1, parseInt(document.getElementById('nahjRepeat').value, 10) || 1);
+      const pauseSec = Math.max(0, parseInt(document.getElementById('nahjPause').value, 10) || 0);
       let currentRep = 1;
 
       function playNahjStep() {
@@ -383,6 +569,8 @@
 
       playNahjStep();
     }
+
+    syncAyahLimits();
   </script>
 </body>
 </html>
