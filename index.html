@@ -175,10 +175,10 @@
         <div>
           <label>قاری و کیفیت:</label>
           <select id="reciterSelect">
-            <option value="ar.alafasy">العفاسی (سبک و سریع)</option>
-            <option value="ar.minshawi">منشاوی (سبک و سریع)</option>
-            <option value="ar.husary">الحصری (سبک و سریع)</option>
-            <option value="Alafasy_64kbps">العفاسی ۶۴kbps (منبع جایگزین)</option>
+            <option value="Alafasy_64kbps">العفاسی (۶۴kbps - سبک)</option>
+            <option value="ar.alafasy">العفاسی (CDN 64kbps)</option>
+            <option value="Minshawy_Murattal_128kbps">منشاوی مرتل</option>
+            <option value="Husary_64kbps">الحصری (۶۴kbps - سبک)</option>
           </select>
         </div>
         <div>
@@ -203,7 +203,7 @@
         <div class="badge" id="quranStatus">آماده پخش</div>
         <div class="ayah-display" id="quranText">سوره و بازه آیات را انتخاب کرده و دکمه شروع را بزنید.</div>
         <div class="translation" id="quranTranslation"></div>
-        <div class="hint">هر آیه بعد از اولین بار در حافظه موقت مرورگر ذخیره می‌شود تا در تکرارها کمتر به اینترنت وابسته باشد.</div>
+        <div class="hint">اگر بعد از چند ثانیه قطع شد، یک بار VPN را خاموش/روشن یا کیفیت را تغییر دهید تا مسیر شبکه باز شود.</div>
       </div>
     </div>
 
@@ -240,7 +240,7 @@
     </div>
   </div>
 
-  <audio id="player" preload="auto"></audio>
+  <audio id="player" preload="metadata"></audio>
 
   <script>
     const surahs = [
@@ -300,19 +300,19 @@
     }
 
     const player = document.getElementById('player');
-    const audioCache = new Map();
     const textCache = new Map();
 
     let isRunning = false;
     let pauseTimer = null;
     let retryTimer = null;
     let retryCount = 0;
+    let activeRunId = 0;
 
     let quranState = {
       surah: 2,
       start: 23,
       end: 25,
-      reciter: 'ar.alafasy',
+      reciter: 'Alafasy_64kbps',
       maxRepeat: 10,
       pauseSec: 3,
       currentAyah: 23,
@@ -333,12 +333,14 @@
 
     function stopAll() {
       isRunning = false;
+      activeRunId++;
       clearTimeout(pauseTimer);
       clearTimeout(retryTimer);
-      player.pause();
-      player.currentTime = 0;
       player.onended = null;
       player.onerror = null;
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
       document.getElementById('quranStatus').textContent = 'متوقف شد';
       document.getElementById('nahjStatus').textContent = 'متوقف شد';
     }
@@ -347,9 +349,25 @@
       return String(num).padStart(3, '0');
     }
 
-    async function loadAyahText(surah, ayah) {
+    function getGlobalAyah(surah, ayah) {
+      let total = 0;
+      for (let i = 0; i < surah - 1; i++) {
+        total += surahs[i][1];
+      }
+      return total + ayah;
+    }
+
+    function getAudioUrl(reciter, surah, ayah) {
+      if (reciter === 'ar.alafasy') {
+        return `https://cdn.islamic.network/quran/audio/64/ar.alafasy/${getGlobalAyah(surah, ayah)}.mp3`;
+      }
+      return `https://everyayah.com/data/${reciter}/${pad3(surah)}${pad3(ayah)}.mp3`;
+    }
+
+    async function loadAyahText(surah, ayah, runId) {
       const key = `${surah}:${ayah}`;
       if (textCache.has(key)) {
+        if (runId !== activeRunId) return;
         const cached = textCache.get(key);
         document.getElementById('quranText').textContent = cached.arabic;
         document.getElementById('quranTranslation').textContent = cached.translation;
@@ -359,6 +377,7 @@
       try {
         const res = await fetch(`https://api.alquran.cloud/v1/ayah/${surah}:${ayah}/editions/quran-uthmani,fa.makarem`);
         const data = await res.json();
+        if (runId !== activeRunId) return;
         if (data.status === 'OK') {
           const item = {
             arabic: data.data[0].text,
@@ -369,76 +388,30 @@
           document.getElementById('quranTranslation').textContent = item.translation;
         }
       } catch (e) {
+        if (runId !== activeRunId) return;
         document.getElementById('quranText').textContent = `سوره ${surah} - آیه ${ayah}`;
       }
     }
 
-    function getAudioUrls(reciter, surah, ayah) {
-      if (reciter === 'Alafasy_64kbps') {
-        return [
-          `https://everyayah.com/data/Alafasy_64kbps/${pad3(surah)}${pad3(ayah)}.mp3`,
-          `https://cdn.islamic.network/quran/audio/64/ar.alafasy/${getGlobalAyah(surah, ayah)}.mp3`
-        ];
-      }
-      const globalAyah = getGlobalAyah(surah, ayah);
-      const fallbackReciter = reciter.replace('ar.', '') + '_64kbps';
-      return [
-        `https://cdn.islamic.network/quran/audio/64/${reciter}/${globalAyah}.mp3`,
-        `https://everyayah.com/data/${fallbackReciter}/${pad3(surah)}${pad3(ayah)}.mp3`
-      ];
-    }
-
-    // محاسبه شماره سراسری آیه از ۱ تا ۶۲۳۶
-    function getGlobalAyah(surah, ayah) {
-      let total = 0;
-      for (let i = 0; i < surah - 1; i++) {
-        total += surahs[i][1];
-      }
-      return total + ayah;
-    }
-
-    async function resolveCachedAudio(reciter, surah, ayah) {
-      const cacheKey = `${reciter}:${surah}:${ayah}`;
-      if (audioCache.has(cacheKey)) {
-        return audioCache.get(cacheKey);
-      }
-
-      const urls = getAudioUrls(reciter, surah, ayah);
-      for (const url of urls) {
-        try {
-          const resp = await fetch(url);
-          if (resp.ok) {
-            const blob = await resp.blob();
-            const objectUrl = URL.createObjectURL(blob);
-            audioCache.set(cacheKey, objectUrl);
-            return objectUrl;
-          }
-        } catch (err) {
-          // به آدرس جایگزین می‌رود
-        }
-      }
-      return urls[0];
-    }
-
-    function handleAudioError() {
-      if (!isRunning) return;
+    function scheduleRetry(runId) {
+      if (!isRunning || runId !== activeRunId) return;
       clearTimeout(retryTimer);
-      if (retryCount < 3) {
+      if (retryCount < 2) {
         retryCount++;
         document.getElementById('quranStatus').textContent =
-          `کندی شبکه — تلاش مجدد (${retryCount}/3)...`;
+          `قطع شدن جریان صدا — تلاش مجدد (${retryCount}/2)...`;
         retryTimer = setTimeout(() => {
-          playQuranStep(false);
-        }, 1500);
+          playQuranStep(false, runId);
+        }, 1200);
       } else {
         document.getElementById('quranStatus').textContent =
-          'پخش ناموفق بود؛ وضعیت اینترنت/فیلترشکن را بررسی کرده و دوباره بزنید.';
+          'پخش ناموفق بود؛ وضعیت شبکه یا VPN را بررسی کنید.';
         isRunning = false;
       }
     }
 
-    async function playQuranStep(resetRetry = true) {
-      if (!isRunning) return;
+    function playQuranStep(resetRetry, runId) {
+      if (!isRunning || runId !== activeRunId) return;
       if (resetRetry) retryCount = 0;
 
       if (quranState.currentAyah > quranState.end) {
@@ -447,27 +420,25 @@
         return;
       }
 
-      loadAyahText(quranState.surah, quranState.currentAyah);
+      loadAyahText(quranState.surah, quranState.currentAyah, runId);
+      const url = getAudioUrl(quranState.reciter, quranState.surah, quranState.currentAyah);
+
       document.getElementById('quranStatus').textContent =
         `آیه ${quranState.currentAyah} از ${quranState.end} — تکرار ${quranState.currentRep} از ${quranState.maxRepeat}`;
 
-      const srcUrl = await resolveCachedAudio(quranState.reciter, quranState.surah, quranState.currentAyah);
-      if (!isRunning) return;
-
-      player.onerror = handleAudioError;
       player.onended = () => {
-        if (!isRunning) return;
+        if (!isRunning || runId !== activeRunId) return;
         retryCount = 0;
         if (quranState.currentRep < quranState.maxRepeat) {
           quranState.currentRep++;
           document.getElementById('quranStatus').textContent = `مکث (${quranState.pauseSec} ثانیه) برای تکرار شما...`;
-          pauseTimer = setTimeout(() => playQuranStep(true), quranState.pauseSec * 1000);
+          pauseTimer = setTimeout(() => playQuranStep(true, runId), quranState.pauseSec * 1000);
         } else {
           quranState.currentAyah++;
           quranState.currentRep = 1;
           if (quranState.currentAyah <= quranState.end) {
             document.getElementById('quranStatus').textContent = `مکث (${quranState.pauseSec} ثانیه) و حرکت به آیه ${quranState.currentAyah}...`;
-            pauseTimer = setTimeout(() => playQuranStep(true), quranState.pauseSec * 1000);
+            pauseTimer = setTimeout(() => playQuranStep(true, runId), quranState.pauseSec * 1000);
           } else {
             document.getElementById('quranStatus').textContent = '✅ پخش بازه آیات به پایان رسید!';
             isRunning = false;
@@ -475,23 +446,29 @@
         }
       };
 
-      if (player.src !== srcUrl) {
-        player.src = srcUrl;
-        player.load();
-      }
-      player.currentTime = 0;
+      player.onerror = () => {
+        if (!isRunning || runId !== activeRunId) return;
+        scheduleRetry(runId);
+      };
 
-      try {
-        await player.play();
-      } catch (e) {
-        handleAudioError();
+      player.pause();
+      player.src = url;
+      player.load();
+      const playPromise = player.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err) => {
+          if (!isRunning || runId !== activeRunId) return;
+          if (err && err.name === 'AbortError') return;
+          scheduleRetry(runId);
+        });
       }
     }
 
-    async function startQuranLoop() {
+    function startQuranLoop() {
       stopAll();
       syncAyahLimits();
       isRunning = true;
+      const runId = activeRunId;
 
       quranState = {
         surah: parseInt(document.getElementById('surahSelect').value, 10),
@@ -504,31 +481,32 @@
         currentRep: 1
       };
 
-      await playQuranStep(true);
+      playQuranStep(true, runId);
     }
 
     function restartCurrentAyah() {
-      clearTimeout(pauseTimer);
-      clearTimeout(retryTimer);
       if (!isRunning) {
         startQuranLoop();
         return;
       }
+      const runId = activeRunId;
+      clearTimeout(pauseTimer);
+      clearTimeout(retryTimer);
       quranState.currentRep = 1;
-      playQuranStep(true);
+      playQuranStep(true, runId);
     }
 
     function skipToNextAyah() {
-      clearTimeout(pauseTimer);
-      clearTimeout(retryTimer);
-      player.pause();
       if (!isRunning) {
         startQuranLoop();
         return;
       }
+      const runId = activeRunId;
+      clearTimeout(pauseTimer);
+      clearTimeout(retryTimer);
       quranState.currentAyah++;
       quranState.currentRep = 1;
-      playQuranStep(true);
+      playQuranStep(true, runId);
     }
 
     function startNahjLoop() {
@@ -543,19 +521,20 @@
       }
 
       isRunning = true;
+      const runId = activeRunId;
       const fileURL = URL.createObjectURL(fileInput.files[0]);
       const maxRepeat = Math.max(1, parseInt(document.getElementById('nahjRepeat').value, 10) || 1);
       const pauseSec = Math.max(0, parseInt(document.getElementById('nahjPause').value, 10) || 0);
       let currentRep = 1;
 
       function playNahjStep() {
-        if (!isRunning) return;
+        if (!isRunning || runId !== activeRunId) return;
         document.getElementById('nahjStatus').textContent = `در حال پخش — تکرار ${currentRep} از ${maxRepeat}`;
         player.src = fileURL;
         player.play();
 
         player.onended = () => {
-          if (!isRunning) return;
+          if (!isRunning || runId !== activeRunId) return;
           if (currentRep < maxRepeat) {
             currentRep++;
             document.getElementById('nahjStatus').textContent = `مکث (${pauseSec} ثانیه) برای تکرار شما...`;
