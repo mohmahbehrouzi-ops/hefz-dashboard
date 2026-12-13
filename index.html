@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>داشبورد هوشمند حفظ قرآن و نهج‌البلاغه</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: Tahoma, Vazirmatn, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    h1 {
+      font-size: 1.3rem;
+      margin: 0 0 16px;
+      text-align: center;
+      color: var(--accent);
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .section { display: none; }
+    .section.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    select, input, textarea {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 16px 0;
+    }
+    button.action {
+      flex: 1;
+      min-width: 120px;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+    }
+    button.action:hover { background: var(--accent-hover); }
+    button.stop { background: var(--danger); }
+    button.secondary { background: #334155; }
+    .status-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 12px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--accent);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+    }
+    .ayah-display {
+      font-size: 1.45rem;
+      line-height: 2.2;
+      margin: 12px 0;
+      padding: 16px;
+      background: #162033;
+      border-radius: 10px;
+      transition: filter 0.3s;
+    }
+    .ayah-display.blurred {
+      filter: blur(7px);
+      user-select: none;
+    }
+    .translation {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📖 داشبورد هوشمند حفظ قرآن و نهج‌البلاغه</h1>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('quran')">قرآن کریم (پخش آنلاین)</button>
+      <button class="tab-btn" onclick="switchTab('nahj')">نهج‌البلاغه (فایل صوتی و متن)</button>
+    </div>
+
+    <!-- بخش قرآن -->
+    <div id="quran" class="section active">
+      <div class="grid">
+        <div>
+          <label>انتخاب سوره:</label>
+          <select id="surahSelect"></select>
+        </div>
+        <div>
+          <label>از آیه:</label>
+          <input type="number" id="startAyah" value="23" min="1" />
+        </div>
+        <div>
+          <label>تا آیه:</label>
+          <input type="number" id="endAyah" value="23" min="1" />
+        </div>
+        <div>
+          <label>قاری:</label>
+          <select id="reciterSelect">
+            <option value="Alafasy_128kbps">مشاري العفاسی</option>
+            <option value="Minshawy_Murattal_128kbps">محمد صدیق منشاوی</option>
+            <option value="Husary_128kbps">محمود خلیل الحصری</option>
+          </select>
+        </div>
+        <div>
+          <label>تعداد تکرار هر آیه:</label>
+          <input type="number" id="repeatCount" value="10" min="1" max="100" />
+        </div>
+        <div>
+          <label>مکث بین تکرار (ثانیه):</label>
+          <input type="number" id="pauseSeconds" value="3" min="0" max="30" />
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="action" onclick="startQuranLoop()">▶ شروع پخش و تکرار</button>
+        <button class="action stop" onclick="stopAll()">⏹ توقف</button>
+        <button class="action secondary" onclick="toggleBlur('quranText')">👁 محو/نمایش متن (آزمون)</button>
+      </div>
+
+      <div class="status-box">
+        <div class="badge" id="quranStatus">آماده پخش</div>
+        <div class="ayah-display" id="quranText">سوره و آیه را انتخاب کرده و دکمه شروع را بزنید.</div>
+        <div class="translation" id="quranTranslation"></div>
+      </div>
+    </div>
+
+    <!-- بخش نهج البلاغه -->
+    <div id="nahj" class="section">
+      <div class="grid">
+        <div>
+          <label>انتخاب فایل صوتی خطبه/حکمت از گوشی:</label>
+          <input type="file" id="nahjAudioFile" accept="audio/*" />
+        </div>
+        <div>
+          <label>تعداد تکرار:</label>
+          <input type="number" id="nahjRepeat" value="10" min="1" max="100" />
+        </div>
+        <div>
+          <label>مکث بین تکرار (ثانیه):</label>
+          <input type="number" id="nahjPause" value="3" min="0" max="30" />
+        </div>
+      </div>
+
+      <label>متن خطبه یا حکمت (برای تمرین حفظ):</label>
+      <textarea id="nahjInput" rows="4" placeholder="متن عربی یا فارسی خطبه/حکمت را اینجا پیست کنید..."></textarea>
+
+      <div class="controls">
+        <button class="action" onclick="startNahjLoop()">▶ شروع تکرار صوت</button>
+        <button class="action stop" onclick="stopAll()">⏹ توقف</button>
+        <button class="action secondary" onclick="toggleBlur('nahjPreview')">👁 محو/نمایش متن</button>
+      </div>
+
+      <div class="status-box">
+        <div class="badge" id="nahjStatus">فایل صوتی را انتخاب کنید</div>
+        <div class="ayah-display" id="nahjPreview">متن وارد شده اینجا نمایش داده می‌شود.</div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="player"></audio>
+
+  <script>
+    const surahs = [
+      "الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة","يونس",
+      "هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه",
+      "الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم",
+      "لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر",
+      "فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق",
+      "الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة",
+      "الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج",
+      "نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس",
+      "التكوير","الانفطار","المطففين","الانشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد",
+      "الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات",
+      "القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر",
+      "المسد","الإخلاص","الفلق","الناس"
+    ];
+
+    const surahSelect = document.getElementById('surahSelect');
+    surahs.forEach((name, idx) => {
+      const opt = document.createElement('option');
+      opt.value = idx + 1;
+      opt.textContent = `${idx + 1}. ${name}`;
+      if (idx + 1 === 2) opt.selected = true; // پیش‌فرض بقره
+      surahSelect.appendChild(opt);
+    });
+
+    const player = document.getElementById('player');
+    let isRunning = false;
+    let pauseTimer = null;
+
+    function switchTab(tab) {
+      stopAll();
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      event.target.classList.add('active');
+      document.getElementById(tab).classList.add('active');
+    }
+
+    function toggleBlur(id) {
+      document.getElementById(id).classList.toggle('blurred');
+    }
+
+    function stopAll() {
+      isRunning = false;
+      clearTimeout(pauseTimer);
+      player.pause();
+      player.onended = null;
+      document.getElementById('quranStatus').textContent = 'متوقف شد';
+      document.getElementById('nahjStatus').textContent = 'متوقف شد';
+    }
+
+    function pad3(num) {
+      return String(num).padStart(3, '0');
+    }
+
+    async function loadAyahText(surah, ayah) {
+      try {
+        const res = await fetch(`https://api.alquran.cloud/v1/ayah/${surah}:${ayah}/editions/quran-uthmani,fa.makarem`);
+        const data = await res.json();
+        if (data.status === 'OK') {
+          document.getElementById('quranText').textContent = data.data[0].text;
+          document.getElementById('quranTranslation').textContent = data.data[1].text;
+        }
+      } catch (e) {
+        document.getElementById('quranText').textContent = `سوره ${surah} - آیه ${ayah}`;
+      }
+    }
+
+    async function startQuranLoop() {
+      stopAll();
+      isRunning = true;
+
+      const surah = parseInt(document.getElementById('surahSelect').value);
+      const start = parseInt(document.getElementById('startAyah').value);
+      const end = parseInt(document.getElementById('endAyah').value);
+      const reciter = document.getElementById('reciterSelect').value;
+      const maxRepeat = parseInt(document.getElementById('repeatCount').value);
+      const pauseSec = parseInt(document.getElementById('pauseSeconds').value);
+
+      let currentAyah = start;
+      let currentRep = 1;
+
+      async function playStep() {
+        if (!isRunning) return;
+        if (currentAyah > end) {
+          document.getElementById('quranStatus').textContent = '✅ تمرین این بخش به پایان رسید!';
+          isRunning = false;
+          return;
+        }
+
+        await loadAyahText(surah, currentAyah);
+        const url = `https://everyayah.com/data/${reciter}/${pad3(surah)}${pad3(currentAyah)}.mp3`;
+        document.getElementById('quranStatus').textContent = `در حال پخش آیه ${currentAyah} — تکرار ${currentRep} از ${maxRepeat}`;
+
+        player.src = url;
+        player.play().catch(() => {
+          document.getElementById('quranStatus').textContent = 'خطا در پخش صوت (اتصال اینترنت را بررسی کنید)';
+        });
+
+        player.onended = () => {
+          if (!isRunning) return;
+          if (currentRep < maxRepeat) {
+            currentRep++;
+            document.getElementById('quranStatus').textContent = `مکث (${pauseSec} ثانیه) برای تکرار شما...`;
+            pauseTimer = setTimeout(playStep, pauseSec * 1000);
+          } else {
+            currentAyah++;
+            currentRep = 1;
+            pauseTimer = setTimeout(playStep, pauseSec * 1000);
+          }
+        };
+      }
+
+      playStep();
+    }
+
+    function startNahjLoop() {
+      stopAll();
+      const fileInput = document.getElementById('nahjAudioFile');
+      const textVal = document.getElementById('nahjInput').value.trim();
+      document.getElementById('nahjPreview').textContent = textVal || 'متنی وارد نشده است.';
+
+      if (!fileInput.files || !fileInput.files[0]) {
+        document.getElementById('nahjStatus').textContent = '⚠️ لطفاً ابتدا یک فایل صوتی انتخاب کنید.';
+        return;
+      }
+
+      isRunning = true;
+      const fileURL = URL.createObjectURL(fileInput.files[0]);
+      const maxRepeat = parseInt(document.getElementById('nahjRepeat').value);
+      const pauseSec = parseInt(document.getElementById('nahjPause').value);
+      let currentRep = 1;
+
+      function playNahjStep() {
+        if (!isRunning) return;
+        document.getElementById('nahjStatus').textContent = `در حال پخش — تکرار ${currentRep} از ${maxRepeat}`;
+        player.src = fileURL;
+        player.play();
+
+        player.onended = () => {
+          if (!isRunning) return;
+          if (currentRep < maxRepeat) {
+            currentRep++;
+            document.getElementById('nahjStatus').textContent = `مکث (${pauseSec} ثانیه) برای تکرار شما...`;
+            pauseTimer = setTimeout(playNahjStep, pauseSec * 1000);
+          } else {
+            document.getElementById('nahjStatus').textContent = '✅ تکرارها به پایان رسید!';
+            isRunning = false;
+          }
+        };
+      }
+
+      playNahjStep();
+    }
+  </script>
+</body>
+</html>
