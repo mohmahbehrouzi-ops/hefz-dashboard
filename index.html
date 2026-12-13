@@ -161,6 +161,13 @@
     <div id="quran" class="section active">
       <div class="grid">
         <div>
+          <label>منبع صدا:</label>
+          <select id="audioSourceMode" onchange="toggleQuranSource()">
+            <option value="local">فایل صوتی از گوشی (بدون نیاز به فیلترشکن)</option>
+            <option value="online">پخش آنلاین (نیاز به فیلترشکن)</option>
+          </select>
+        </div>
+        <div>
           <label>انتخاب سوره:</label>
           <select id="surahSelect" onchange="syncAyahLimits()"></select>
         </div>
@@ -172,7 +179,7 @@
           <label>تا آیه:</label>
           <input type="number" id="endAyah" value="25" min="1" onchange="syncAyahLimits()" />
         </div>
-        <div>
+        <div id="onlineReciterWrap" style="display:none;">
           <label>قاری و کیفیت:</label>
           <select id="reciterSelect">
             <option value="Alafasy_64kbps">العفاسی (۶۴kbps - سبک)</option>
@@ -181,8 +188,12 @@
             <option value="Husary_64kbps">الحصری (۶۴kbps - سبک)</option>
           </select>
         </div>
+        <div id="localQuranFileWrap">
+          <label>فایل صوتی آیه/بخش از گوشی:</label>
+          <input type="file" id="quranLocalFile" accept="audio/*" />
+        </div>
         <div>
-          <label>تعداد تکرار هر آیه:</label>
+          <label>تعداد تکرار:</label>
           <input type="number" id="repeatCount" value="10" min="1" max="100" />
         </div>
         <div>
@@ -191,9 +202,14 @@
         </div>
       </div>
 
+      <div id="localQuranTextWrap" style="margin-bottom:12px;">
+        <label>متن آیه (اختیاری — برای تمرین با فایل گوشی):</label>
+        <textarea id="quranLocalText" rows="2" placeholder="متن آیه را اینجا پیست کنید یا خالی بگذارید..."></textarea>
+      </div>
+
       <div class="controls">
         <button class="action" onclick="startQuranLoop()">▶ شروع پخش و تکرار</button>
-        <button class="action warn" onclick="restartCurrentAyah()">🔄 تکرار همین آیه</button>
+        <button class="action warn" onclick="restartCurrentAyah()">🔄 تکرار مجدد</button>
         <button class="action secondary" onclick="skipToNextAyah()">⏭ آیه بعدی</button>
         <button class="action stop" onclick="stopAll()">⏹ توقف</button>
         <button class="action secondary" onclick="toggleBlur('quranText')">👁 محو/نمایش متن</button>
@@ -201,9 +217,9 @@
 
       <div class="status-box">
         <div class="badge" id="quranStatus">آماده پخش</div>
-        <div class="ayah-display" id="quranText">سوره و بازه آیات را انتخاب کرده و دکمه شروع را بزنید.</div>
+        <div class="ayah-display" id="quranText">فایل صوتی را از گوشی انتخاب کنید یا حالت آنلاین را بزنید.</div>
         <div class="translation" id="quranTranslation"></div>
-        <div class="hint">اگر بعد از چند ثانیه قطع شد، یک بار VPN را خاموش/روشن یا کیفیت را تغییر دهید تا مسیر شبکه باز شود.</div>
+        <div class="hint">در حالت «فایل صوتی از گوشی»، صدا مستقیماً از حافظه دستگاه پخش می‌شود و نیازی به فیلترشکن ندارد.</div>
       </div>
     </div>
 
@@ -279,6 +295,14 @@
       surahSelect.appendChild(opt);
     });
 
+    function toggleQuranSource() {
+      const mode = document.getElementById('audioSourceMode').value;
+      const isLocal = mode === 'local';
+      document.getElementById('localQuranFileWrap').style.display = isLocal ? 'block' : 'none';
+      document.getElementById('localQuranTextWrap').style.display = isLocal ? 'block' : 'none';
+      document.getElementById('onlineReciterWrap').style.display = isLocal ? 'none' : 'block';
+    }
+
     function syncAyahLimits() {
       const maxAyah = parseInt(surahSelect.options[surahSelect.selectedIndex].dataset.ayahCount, 10);
       const startInput = document.getElementById('startAyah');
@@ -307,8 +331,11 @@
     let retryTimer = null;
     let retryCount = 0;
     let activeRunId = 0;
+    let activeLocalUrl = '';
 
     let quranState = {
+      mode: 'local',
+      localUrl: '',
       surah: 2,
       start: 23,
       end: 25,
@@ -405,7 +432,7 @@
         }, 1200);
       } else {
         document.getElementById('quranStatus').textContent =
-          'پخش ناموفق بود؛ وضعیت شبکه یا VPN را بررسی کنید.';
+          'پخش ناموفق بود؛ فایل محلی یا وضعیت فیلترشکن را بررسی کنید.';
         isRunning = false;
       }
     }
@@ -413,6 +440,41 @@
     function playQuranStep(resetRetry, runId) {
       if (!isRunning || runId !== activeRunId) return;
       if (resetRetry) retryCount = 0;
+
+      if (quranState.mode === 'local') {
+        document.getElementById('quranStatus').textContent =
+          `پخش فایل گوشی — تکرار ${quranState.currentRep} از ${quranState.maxRepeat}`;
+
+        player.onended = () => {
+          if (!isRunning || runId !== activeRunId) return;
+          if (quranState.currentRep < quranState.maxRepeat) {
+            quranState.currentRep++;
+            document.getElementById('quranStatus').textContent = `مکث (${quranState.pauseSec} ثانیه) برای تکرار شما...`;
+            pauseTimer = setTimeout(() => playQuranStep(true, runId), quranState.pauseSec * 1000);
+          } else {
+            document.getElementById('quranStatus').textContent = '✅ تکرارها به پایان رسید!';
+            isRunning = false;
+          }
+        };
+
+        player.onerror = () => {
+          if (!isRunning || runId !== activeRunId) return;
+          scheduleRetry(runId);
+        };
+
+        player.pause();
+        player.src = quranState.localUrl;
+        player.load();
+        const playPromise = player.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err) => {
+            if (!isRunning || runId !== activeRunId) return;
+            if (err && err.name === 'AbortError') return;
+            scheduleRetry(runId);
+          });
+        }
+        return;
+      }
 
       if (quranState.currentAyah > quranState.end) {
         document.getElementById('quranStatus').textContent = '✅ پخش بازه آیات به پایان رسید!';
@@ -467,16 +529,50 @@
     function startQuranLoop() {
       stopAll();
       syncAyahLimits();
+
+      const mode = document.getElementById('audioSourceMode').value;
+      const maxRepeat = Math.max(1, parseInt(document.getElementById('repeatCount').value, 10) || 1);
+      const pauseSec = Math.max(0, parseInt(document.getElementById('pauseSeconds').value, 10) || 0);
+
+      if (mode === 'local') {
+        const fileInput = document.getElementById('quranLocalFile');
+        if (!fileInput.files || !fileInput.files[0]) {
+          document.getElementById('quranStatus').textContent = '⚠️ لطفاً ابتدا فایل صوتی را از گوشی انتخاب کنید.';
+          return;
+        }
+        if (activeLocalUrl) {
+          URL.revokeObjectURL(activeLocalUrl);
+        }
+        activeLocalUrl = URL.createObjectURL(fileInput.files[0]);
+        const customText = document.getElementById('quranLocalText').value.trim();
+        document.getElementById('quranText').textContent = customText || fileInput.files[0].name;
+        document.getElementById('quranTranslation').textContent = '';
+
+        isRunning = true;
+        const runId = activeRunId;
+        quranState = {
+          mode: 'local',
+          localUrl: activeLocalUrl,
+          maxRepeat,
+          pauseSec,
+          currentRep: 1
+        };
+        playQuranStep(true, runId);
+        return;
+      }
+
       isRunning = true;
       const runId = activeRunId;
 
       quranState = {
+        mode: 'online',
+        localUrl: '',
         surah: parseInt(document.getElementById('surahSelect').value, 10),
         start: parseInt(document.getElementById('startAyah').value, 10),
         end: parseInt(document.getElementById('endAyah').value, 10),
         reciter: document.getElementById('reciterSelect').value,
-        maxRepeat: Math.max(1, parseInt(document.getElementById('repeatCount').value, 10) || 1),
-        pauseSec: Math.max(0, parseInt(document.getElementById('pauseSeconds').value, 10) || 0),
+        maxRepeat,
+        pauseSec,
         currentAyah: parseInt(document.getElementById('startAyah').value, 10),
         currentRep: 1
       };
@@ -499,6 +595,10 @@
     function skipToNextAyah() {
       if (!isRunning) {
         startQuranLoop();
+        return;
+      }
+      if (quranState.mode === 'local') {
+        document.getElementById('quranStatus').textContent = 'در حالت فایل تکی گوشی، برای تغییر فایل یکی دیگر انتخاب کنید.';
         return;
       }
       const runId = activeRunId;
@@ -550,6 +650,7 @@
     }
 
     syncAyahLimits();
+    toggleQuranSource();
   </script>
 </body>
 </html>
