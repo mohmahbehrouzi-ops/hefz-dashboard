@@ -154,7 +154,7 @@
 
     <div class="tabs">
       <button id="tab-quran" class="tab-btn active" onclick="switchTab('quran')">قرآن کریم (پخش آنلاین)</button>
-      <button id="tab-nahj" class="tab-btn" onclick="switchTab('nahj')">نهج‌البلاغه (فایل صوتی و متن)</button>
+      <button id="tab-nahj" class="tab-btn" onclick="switchTab('nahj')">نهج‌البلاغه (متن و آزمون حفظ)</button>
     </div>
 
     <!-- بخش قرآن -->
@@ -201,41 +201,25 @@
       </div>
 
       <div class="status-box">
-        <div class="badge" id="quranStatus">آماده پخش</div>
+        <div class="badge" id="quranStatus">آماده پخش آنلاین</div>
         <div class="ayah-display" id="quranText">سوره و بازه آیات را انتخاب کرده و دکمه شروع را بزنید.</div>
         <div class="translation" id="quranTranslation"></div>
-        <div class="hint">پخش مستقیم آیه‌به‌آیه از سرویس‌های آنلاین متصل به داشبورد انجام می‌شود.</div>
+        <div class="hint">پخش کاملاً آنلاین انجام می‌شود و امکان انتخاب فایل از گوشی در داشبورد وجود ندارد.</div>
       </div>
     </div>
 
     <!-- بخش نهج البلاغه -->
     <div id="nahj" class="section">
-      <div class="grid">
-        <div>
-          <label>انتخاب فایل صوتی خطبه/حکمت از گوشی:</label>
-          <input type="file" id="nahjAudioFile" accept="audio/*" />
-        </div>
-        <div>
-          <label>تعداد تکرار:</label>
-          <input type="number" id="nahjRepeat" value="10" min="1" max="100" />
-        </div>
-        <div>
-          <label>مکث بین تکرار (ثانیه):</label>
-          <input type="number" id="nahjPause" value="3" min="0" max="30" />
-        </div>
-      </div>
-
       <label>متن خطبه یا حکمت (برای تمرین حفظ):</label>
       <textarea id="nahjInput" rows="4" placeholder="متن عربی یا فارسی خطبه/حکمت را اینجا پیست کنید..."></textarea>
 
       <div class="controls">
-        <button class="action" onclick="startNahjLoop()">▶ شروع تکرار صوت</button>
-        <button class="action stop" onclick="stopAll()">⏹ توقف</button>
+        <button class="action" onclick="showNahjText()">📄 نمایش متن</button>
         <button class="action secondary" onclick="toggleBlur('nahjPreview')">👁 محو/نمایش متن</button>
       </div>
 
       <div class="status-box">
-        <div class="badge" id="nahjStatus">فایل صوتی را انتخاب کنید</div>
+        <div class="badge" id="nahjStatus">حالت متنی نهج‌البلاغه</div>
         <div class="ayah-display" id="nahjPreview">متن وارد شده اینجا نمایش داده می‌شود.</div>
       </div>
     </div>
@@ -343,7 +327,6 @@
       player.removeAttribute('src');
       player.load();
       document.getElementById('quranStatus').textContent = 'متوقف شد';
-      document.getElementById('nahjStatus').textContent = 'متوقف شد';
     }
 
     function pad3(num) {
@@ -510,44 +493,10 @@
       playQuranStep(true, runId);
     }
 
-    function startNahjLoop() {
-      stopAll();
-      const fileInput = document.getElementById('nahjAudioFile');
+    function showNahjText() {
       const textVal = document.getElementById('nahjInput').value.trim();
       document.getElementById('nahjPreview').textContent = textVal || 'متنی وارد نشده است.';
-
-      if (!fileInput.files || !fileInput.files[0]) {
-        document.getElementById('nahjStatus').textContent = '⚠️ لطفاً ابتدا یک فایل صوتی انتخاب کنید.';
-        return;
-      }
-
-      isRunning = true;
-      const runId = activeRunId;
-      const fileURL = URL.createObjectURL(fileInput.files[0]);
-      const maxRepeat = Math.max(1, parseInt(document.getElementById('nahjRepeat').value, 10) || 1);
-      const pauseSec = Math.max(0, parseInt(document.getElementById('nahjPause').value, 10) || 0);
-      let currentRep = 1;
-
-      function playNahjStep() {
-        if (!isRunning || runId !== activeRunId) return;
-        document.getElementById('nahjStatus').textContent = `در حال پخش — تکرار ${currentRep} از ${maxRepeat}`;
-        player.src = fileURL;
-        player.play();
-
-        player.onended = () => {
-          if (!isRunning || runId !== activeRunId) return;
-          if (currentRep < maxRepeat) {
-            currentRep++;
-            document.getElementById('nahjStatus').textContent = `مکث (${pauseSec} ثانیه) برای تکرار شما...`;
-            pauseTimer = setTimeout(playNahjStep, pauseSec * 1000);
-          } else {
-            document.getElementById('nahjStatus').textContent = '✅ تکرارها به پایان رسید!';
-            isRunning = false;
-          }
-        };
-      }
-
-      playNahjStep();
+      document.getElementById('nahjStatus').textContent = textVal ? 'متن آماده تمرین حفظ' : 'ابتدا متنی وارد کنید';
     }
 
     syncAyahLimits();
